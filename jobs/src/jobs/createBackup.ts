@@ -1,7 +1,7 @@
 import type { JobHelpers } from "graphile-worker"
 import type { BackupDatabase } from "../database"
 
-import { execFile } from "node:child_process"
+import { type ChildProcess, execFile, spawn } from "node:child_process"
 import { createReadStream } from "node:fs"
 import { stat, unlink } from "node:fs/promises"
 import { tmpdir } from "node:os"
@@ -34,6 +34,7 @@ type BackupS3Config = {
 	secretKey: string
 	endpoint?: string
 	keyPrefix: string
+	ageRecipients: string[]
 }
 
 const ensureSentryInitialized = () => {
@@ -53,6 +54,9 @@ const getBackupS3Config = (): BackupS3Config => {
 	const secretKey = process.env.S3_BACKUP_SECRET_KEY
 	const endpoint = process.env.S3_BACKUP_ENDPOINT
 	const keyPrefix = process.env.S3_BACKUP_KEY_PREFIX ?? DEFAULT_BACKUP_PREFIX
+	const ageRecipients = (process.env.S3_BACKUP_AGE_RECIPIENTS ?? "")
+		.split(/[\s,]+/)
+		.filter(Boolean)
 
 	const isMissingRequiredBackupEnv = !bucket || !region || !accessKey || !secretKey
 	if (isMissingRequiredBackupEnv) {
@@ -66,6 +70,7 @@ const getBackupS3Config = (): BackupS3Config => {
 		secretKey,
 		endpoint,
 		keyPrefix,
+		ageRecipients,
 	}
 }
 
@@ -211,15 +216,58 @@ const cleanupExpiredBackups = async (
 		.execute()
 }
 
-const getBackupFileData = (databaseUrl: string, keyPrefix: string) => {
+const getBackupFileData = (databaseUrl: string, keyPrefix: string, encrypted: boolean) => {
 	const timestamp = new Date().toISOString().replace(/[:-]/g, "").split(".")[0] + "Z"
 	const dbName = new URL(databaseUrl).pathname.slice(1) || "appdb"
-	const filename = `${dbName}-${timestamp}.dump`
+	const filename = `${dbName}-${timestamp}.dump${encrypted ? ".age" : ""}`
 	const localPath = path.join(tmpdir(), filename)
 	const normalizedPrefix = keyPrefix.replace(/\/+$/, "")
 	const s3Key = `${normalizedPrefix}/${filename}`
 
 	return { filename, localPath, s3Key }
+}
+
+const waitForExit = (child: ChildProcess, name: string) =>
+	new Promise<void>((resolve, reject) => {
+		let stderr = ""
+		child.stderr?.on("data", (chunk) => {
+			stderr += chunk
+		})
+		child.on("error", reject)
+		child.on("close", (code, signal) => {
+			if (code === 0) {
+				resolve()
+				return
+			}
+			reject(new Error(`${name} failed (${signal ?? `exit ${code}`}): ${stderr.trim()}`))
+		})
+	})
+
+// pipes pg_dump through age so the dump is never written to disk unencrypted
+const dumpDatabase = async (databaseUrl: string, localPath: string, ageRecipients: string[]) => {
+	const pgDumpArgs = [databaseUrl, "-Fc", "--no-owner", "--no-acl"]
+
+	if (ageRecipients.length === 0) {
+		await execFileAsync("pg_dump", [...pgDumpArgs, "-f", localPath])
+		return
+	}
+
+	const dump = spawn("pg_dump", pgDumpArgs, { stdio: ["ignore", "pipe", "pipe"] })
+	const age = spawn("age", [...ageRecipients.flatMap((r) => ["-r", r]), "-o", localPath], {
+		stdio: ["pipe", "ignore", "pipe"],
+	})
+
+	// age exiting early (a bad recipient) closes the pipe; its own exit reports why
+	age.stdin.on("error", () => undefined)
+	dump.stdout.pipe(age.stdin)
+
+	try {
+		await Promise.all([waitForExit(dump, "pg_dump"), waitForExit(age, "age")])
+	} catch (error) {
+		dump.kill()
+		age.kill()
+		throw error
+	}
 }
 
 const sendFailureNotification = async (
@@ -306,7 +354,11 @@ export const createBackup = async (payload: CreateBackupPayload, _helpers: JobHe
 
 	const startedAt = new Date()
 	const { backupId } = payload
-	const { filename, localPath, s3Key } = getBackupFileData(databaseUrl, backupS3Config.keyPrefix)
+	const { filename, localPath, s3Key } = getBackupFileData(
+		databaseUrl,
+		backupS3Config.keyPrefix,
+		backupS3Config.ageRecipients.length > 0
+	)
 	const recordId = await upsertBackupRecordForRun(db, { backupId, filename, s3Key })
 
 	try {
@@ -317,14 +369,13 @@ export const createBackup = async (payload: CreateBackupPayload, _helpers: JobHe
 
 		logger.info({ msg: "starting database backup", backupId: recordId, filename })
 
-		await execFileAsync("pg_dump", [
-			databaseUrl,
-			"-Fc",
-			"--no-owner",
-			"--no-acl",
-			"-f",
-			localPath,
-		])
+		if (backupS3Config.ageRecipients.length === 0 && process.env.NODE_ENV === "production") {
+			throw new Error(
+				"Missing S3_BACKUP_AGE_RECIPIENTS: backups are only uploaded encrypted in production"
+			)
+		}
+
+		await dumpDatabase(databaseUrl, localPath, backupS3Config.ageRecipients)
 
 		const fileStats = await stat(localPath)
 		const upload = new Upload({

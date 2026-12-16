@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-DUMP_FILE="${1:?usage: $0 <path-to-dump.sql>}"
+# An encrypted backup (.dump.age) needs AGE_IDENTITY, the path to the age private key:
+#   AGE_IDENTITY=key.txt ./import-backup.sh appdb-20261216T120000Z.dump.age
+DUMP_FILE="${1:?usage: $0 <path-to-dump.sql|.dump|.dump.age>}"
 STACK_NAME="${2:-pubpub}"
 
 if [[ ! -f "$DUMP_FILE" ]]; then
@@ -18,7 +20,11 @@ fi
 
 echo "importing $DUMP_FILE into container $DB_CONTAINER ..."
 
-if [[ "$DUMP_FILE" == *.sql ]]; then
+if [[ "$DUMP_FILE" == *.age ]]; then
+    : "${AGE_IDENTITY:?set AGE_IDENTITY to the age private key file to decrypt $DUMP_FILE}"
+    age -d -i "$AGE_IDENTITY" "$DUMP_FILE" | sudo docker exec -i "$DB_CONTAINER" \
+        pg_restore --clean --if-exists --no-owner -U "$PGUSER" -d "$PGDATABASE"
+elif [[ "$DUMP_FILE" == *.sql ]]; then
     sudo docker exec -i "$DB_CONTAINER" \
         psql -U "$PGUSER" -d "$PGDATABASE" < "$DUMP_FILE"
 else
