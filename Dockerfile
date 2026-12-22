@@ -99,8 +99,16 @@ WORKDIR /usr/src/app
 
 COPY --from=prepare-jobs --chown=node:node /tmp/app .
 
-# age encrypts the database backups
-RUN apk add --no-cache age
+# age encrypts the database backups; Alpine's version is too old for hardware keys
+RUN case "$(uname -m)" in \
+    x86_64) ARCH=amd64; SHA=63d2f666efd5456eff86c956449ecb322f2b6eb6c5a5af4714ebb318650867cd ;; \
+    aarch64) ARCH=arm64; SHA=2d6f8a8c3eb30f365103993601a71fce71e57eeccf6a4c43c42192f899eab436 ;; \
+    *) echo "no age build for $(uname -m)"; exit 1 ;; \
+  esac \
+  && curl -fsSL -o /tmp/age.tar.gz "https://github.com/FiloSottile/age/releases/download/v1.4.0/age-v1.4.0-linux-$ARCH.tar.gz" \
+  && echo "$SHA  /tmp/age.tar.gz" | sha256sum -c - \
+  && tar -xzf /tmp/age.tar.gz -C /usr/local/bin --strip-components=1 --no-same-owner age/age \
+  && rm /tmp/age.tar.gz
 
 # If the package is site-builder, create necessary directories and set permissions
 RUN if [ "$PACKAGE" = "site-builder-2" ]; then \

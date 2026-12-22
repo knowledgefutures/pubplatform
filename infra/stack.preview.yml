@@ -49,6 +49,8 @@ services:
       NODE_ENV: production
       DEPLOY_VERSION: ${IMAGE_TAG}
       PUBSTAR_URL: http://platform:3000
+      # age public keys the database backups are encrypted to
+      S3_BACKUP_AGE_RECIPIENTS: age1tag1qdetc45zkjk33sz9zxpl3tl9kp7qsrp9y36v40m4xkc7cewacr7du8j56sl,age1tag1qf7pngj2vx5dcjmd5wrkaqdzwk32vdmpdkqk2cj86s038kgp3m7wyjsacw4
       S3_BACKUP_REGION: us-east-1
       S3_BACKUP_ENDPOINT: https://${ASSETS_HOST}
       S3_BACKUP_KEY_PREFIX: pg-backups
