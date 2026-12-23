@@ -53,6 +53,43 @@ import { validateFilter } from "~/lib/server/pub-filters-validate"
 import { getStages } from "~/lib/server/stages"
 import { getMember, getSuggestedUsers } from "~/lib/server/user"
 
+// only the documented read options; the query schemas use .passthrough()
+const pickPubReadOptions = (query: Record<string, unknown> | undefined) => {
+	if (!query) {
+		return {}
+	}
+	const q = query as {
+		depth?: number
+		withChildren?: boolean
+		withRelatedPubs?: boolean
+		withPubType?: boolean
+		withStage?: boolean
+		withSearchValues?: boolean
+		withValues?: boolean
+		withMembers?: boolean
+		fieldSlugs?: string[]
+		limit?: number
+		offset?: number
+		orderBy?: "createdAt" | "updatedAt"
+		orderDirection?: "asc" | "desc"
+	}
+	return {
+		depth: q.depth,
+		withChildren: q.withChildren,
+		withRelatedPubs: q.withRelatedPubs,
+		withPubType: q.withPubType,
+		withStage: q.withStage,
+		withSearchValues: q.withSearchValues,
+		withValues: q.withValues,
+		withMembers: q.withMembers,
+		fieldSlugs: q.fieldSlugs,
+		limit: q.limit,
+		offset: q.offset,
+		orderBy: q.orderBy,
+		orderDirection: q.orderDirection,
+	}
+}
+
 const handler = createNextHandler(
 	siteApi,
 	{
@@ -134,7 +171,7 @@ const handler = createNextHandler(
 						communityId: community.id,
 						userId: user.id,
 					},
-					query
+					pickPubReadOptions(query)
 				)
 
 				if (typeof authorization === "object") {
@@ -178,7 +215,7 @@ const handler = createNextHandler(
 				const allowedStages =
 					typeof authorization === "object" ? authorization.stages : undefined
 
-				const { pubTypeId, stageId, pubIds, filters, ...rest } = query ?? {}
+				const { pubTypeId, stageId, pubIds } = query ?? {}
 
 				if (query?.filters) {
 					try {
@@ -208,7 +245,7 @@ const handler = createNextHandler(
 							userId: user?.id,
 						},
 						{
-							...rest,
+							...pickPubReadOptions(query),
 							filters: query?.filters,
 							customFilter,
 							allowedPubTypes,
@@ -726,7 +763,7 @@ const handler = createNextHandler(
 					cookies: "community-member",
 				})
 
-				const { pubTypeId, stageId, pubIds, filters, currentPubId, ...rest } = query ?? {}
+				const { pubTypeId, stageId, pubIds, currentPubId } = query ?? {}
 
 				if (query?.filters) {
 					try {
@@ -789,7 +826,7 @@ const handler = createNextHandler(
 							// userId: user.id,
 						},
 						{
-							...rest,
+							...pickPubReadOptions(query),
 							filters: query?.filters,
 							allowedPubTypes: formFieldPubTypes,
 						}

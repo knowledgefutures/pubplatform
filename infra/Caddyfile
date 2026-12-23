@@ -6,10 +6,6 @@
 {$PUBSTAR_HOSTNAME} {
     encode gzip
 
-    handle_path /site-builder* {
-        reverse_proxy site-builder:4000
-    }
-
     handle {
         reverse_proxy platform:3000
     }

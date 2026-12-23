@@ -30,10 +30,13 @@ export const siteBuilderApi = contract.router(
 			}),
 			body: z.object({
 				automationRunId: z.string().uuid(),
-				communitySlug: z.string(),
+				communitySlug: z.string().regex(/^[a-z0-9][a-z0-9-]*$/),
 				communityId: z.string().uuid(),
 				communityName: z.string(),
-				subpath: z.string().optional(),
+				subpath: z
+					.string()
+					.regex(/^[A-Za-z0-9_-][A-Za-z0-9._-]*(\/[A-Za-z0-9_-][A-Za-z0-9._-]*)*$/)
+					.optional(),
 				siteUrl: z.string(),
 				pageGroups: z.array(pageGroupSchema),
 			}),

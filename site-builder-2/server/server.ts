@@ -565,7 +565,11 @@ const writePages = async (
 						extension === "html" && !isCompleteHtml
 							? renderHtmlPage(pageInfo.title, pageInfo.content)
 							: pageInfo.content
-					const filePath = path.join(distDir, fileName)
+					const root = path.resolve(distDir)
+					const filePath = path.resolve(root, fileName)
+					if (!filePath.startsWith(root + path.sep)) {
+						throw new Error(`Page path escapes the build folder: ${pageInfo.slug}`)
+					}
 					await fs.mkdir(path.dirname(filePath), { recursive: true })
 					await fs.writeFile(filePath, fileContent, "utf-8")
 				})
@@ -582,6 +586,20 @@ const router = tsr.router(siteBuilderApi, {
 			const authHeader = headers.authorization
 			const authToken = authHeader.replace("Bearer ", "")
 			const communitySlug = body.communitySlug
+			// The contract checks these too; checked again because both go into file paths and URLs.
+			if (
+				!/^[a-z0-9][a-z0-9-]*$/.test(communitySlug) ||
+				!/^[0-9a-f-]{36}$/i.test(body.automationRunId) ||
+				(body.subpath !== undefined &&
+					!/^[A-Za-z0-9_-][A-Za-z0-9._-]*(\/[A-Za-z0-9_-][A-Za-z0-9._-]*)*$/.test(
+						body.subpath
+					))
+			) {
+				return {
+					status: 401,
+					body: { success: false as const, message: "Invalid build request" },
+				}
+			}
 
 			const tokenVerification = await verifySiteBuilderToken(authHeader, communitySlug)
 

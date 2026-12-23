@@ -30,10 +30,6 @@
         reverse_proxy host.docker.internal:{minio_console_port}
     }
 
-    handle_path /site-builder* {
-        reverse_proxy host.docker.internal:{builder_port}
-    }
-
     handle_path /sites/* {
         @pathWithSlash path_regexp dir (.+)/$
         handle @pathWithSlash {

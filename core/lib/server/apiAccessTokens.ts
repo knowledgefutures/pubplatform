@@ -45,6 +45,12 @@ const getTokenBase = db
 		).as("permissions"),
 	])
 
+// autoCache returns JSON, so a cached expiration is a string, not a Date
+export const isTokenExpired = (expiration: Date | string, now = new Date()) => {
+	const expiresAt = new Date(expiration)
+	return Number.isNaN(expiresAt.getTime()) || expiresAt <= now
+}
+
 export const validateApiAccessToken = async (token: string, communityId: CommunitiesId) => {
 	// Parse the token's id and plaintext value from the input
 	// Format: "<token id>.<token plaintext>"
@@ -57,7 +63,7 @@ export const validateApiAccessToken = async (token: string, communityId: Communi
 
 	// Check if the token is expired. Expiration times are stored in the DB to enable tokens with
 	// different expiration periods
-	if (dbToken.expiration < new Date()) {
+	if (isTokenExpired(dbToken.expiration)) {
 		throw new UnauthorizedError("Expired token")
 	}
 

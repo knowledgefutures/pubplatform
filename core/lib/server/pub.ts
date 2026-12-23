@@ -1769,10 +1769,10 @@ export async function getPubsWithRelatedValues<Options extends GetPubsWithRelate
 			.$if(Boolean(tsQuery), (qb) =>
 				qb.select((_eb) => [
 					sql<string>`ts_headline(
-								'${sql.raw(language)}',
+								${language}::regconfig,
 								pt.title, 
 								${tsQuery}, 
-								'${sql.raw(headlineConfig)}'
+								${headlineConfig}
 							)`.as("title"),
 				])
 			)
@@ -1794,10 +1794,10 @@ export async function getPubsWithRelatedValues<Options extends GetPubsWithRelate
 								"pub_fields.schemaName",
 								"_PubFieldToPubType.isTitle",
 								sql<string>`ts_headline(
-							'${sql.raw(language)}',
+							${language}::regconfig,
 							pub_values.value#>>'{}',
 							${tsQuery},
-							'${sql.raw(headlineConfig)}'
+							${headlineConfig}
 						)`.as("highlights"),
 							])
 							.$narrowType<{
@@ -2386,10 +2386,10 @@ export const _fullTextSearchQuery = (
 			// this is the highlighted title
 			// possibly non efficient to do this like so
 			sql<string>`ts_headline(
-								'${sql.raw(options.language)}',
+								${options.language}::regconfig,
 								pubs.title, 
 								${tsQuery}, 
-								'${sql.raw(options.headlineConfig)}'
+								${options.headlineConfig}
 							)`.as("titleHighlights"),
 
 			jsonArrayFrom(
@@ -2406,10 +2406,10 @@ export const _fullTextSearchQuery = (
 						"pub_fields.schemaName",
 						"_PubFieldToPubType.isTitle",
 						sql<string>`ts_headline(
-							'${sql.raw(options.language)}',
+							${options.language}::regconfig,
 							pub_values.value#>>'{}',
 							${tsQuery},
-							'${sql.raw(options.headlineConfig)}'
+							${options.headlineConfig}
 						)`.as("highlights"),
 					])
 					.$narrowType<{

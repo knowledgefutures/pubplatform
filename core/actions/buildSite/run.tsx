@@ -123,7 +123,7 @@ export const run = defineRun<typeof action>(
 					communitySlug,
 					communityId,
 					communityName: community.name,
-					subpath: config.subpath,
+					subpath: config.subpath || undefined,
 					siteUrl: env.PUBSTAR_URL,
 					pageGroups,
 				},
