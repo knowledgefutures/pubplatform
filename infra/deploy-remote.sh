@@ -173,7 +173,11 @@ if ! sudo docker info --format '{{.Swarm.LocalNodeState}}' | grep -qx active; th
 fi
 
 printf '%s\n' "$REGISTRY_TOKEN" | sudo docker login ghcr.io -u "$REGISTRY_USER" --password-stdin
-sudo docker pull ghcr.io/knowledgefutures/platform:"$IMAGE_TAG"
+# Pull every image before the deploy. Swarm would otherwise pull them itself, and one
+# failed pull rolls that service back to its old version.
+for image in platform platform-jobs platform-site-builder; do
+  sudo docker pull "ghcr.io/knowledgefutures/${image}:${IMAGE_TAG}"
+done
 
 # --- environment names per service, given before the stack file
 app_env_compose() {
@@ -247,7 +251,6 @@ deploy_stack() (
 deploy_stack
 
 sudo docker stack services "$STACK_NAME"
-sudo docker image prune -f
 
 dump_failure_info() {
   local svc="$1"
@@ -299,4 +302,12 @@ wait_rollout() {
   return 1
 }
 
-wait_rollout "${STACK_NAME}_platform" 600
+failed=0
+for svc in platform platform-jobs site-builder; do
+  wait_rollout "${STACK_NAME}_${svc}" 600 || failed=1
+done
+
+# Only once the rollouts are over: pruning during a pull deletes the layers being unpacked.
+sudo docker image prune -f
+
+exit "$failed"
