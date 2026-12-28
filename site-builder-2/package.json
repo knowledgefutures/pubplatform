@@ -23,7 +23,7 @@
 		"@pubstar/json-interpolate": "workspace:",
 		"contracts": "workspace:",
 		"dotenv": "^16.4.5",
-		"hono": "^4.13.16",
+		"hono": "^4.13.26",
 		"logger": "workspace:*",
 		"mime-types": "^2.1.35",
 		"tsconfig": "workspace:*",
