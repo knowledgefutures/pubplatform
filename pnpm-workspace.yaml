@@ -30,7 +30,7 @@ catalog:
     typescript: ^5.9.2
     "@typescript/native-preview": "latest"
     vitest: ^3.2.7
-    vite: "^6.4.4"
+    vite: "^6.4.6"
     vite-tsconfig-paths: "^5.1.4"
     "@vitejs/plugin-react": "^4.5.0"
     zod: ^3.24.3
